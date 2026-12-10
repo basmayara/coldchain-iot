@@ -1,0 +1,28 @@
+{
+  "expo": {
+    "name": "Cold Chain Monitor",
+    "slug": "coldchain-monitor",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "scheme": "coldchain",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.example.coldchain",
+      "infoPlist": {
+        "UIBackgroundModes": ["fetch", "processing"],
+        "NSAppTransportSecurity": { "NSAllowsLocalNetworking": true }
+      }
+    },
+    "android": {
+      "package": "com.example.coldchain",
+      "usesCleartextTraffic": true,
+      "permissions": ["POST_NOTIFICATIONS"]
+    },
+    "plugins": ["expo-notifications", "expo-background-task"],
+    "extra": {
+      "apiUrl": "http://192.168.1.10:8000/api/v1",
+      "pollIntervalSeconds": 30
+    }
+  }
+}

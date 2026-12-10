@@ -1,0 +1,513 @@
+openapi: 3.0.3
+info:
+  title: Cold Chain IoT Monitoring API
+  version: 1.0.0
+  description: JWT-secured REST API for devices, measurements, incidents, statistics, users and resources.
+servers:
+  - url: /api/v1
+security:
+  - bearerAuth: []
+tags:
+  - name: auth
+  - name: devices
+  - name: data
+  - name: incidents
+  - name: statistics
+  - name: admin
+paths:
+  /health/:
+    get:
+      tags: [auth]
+      security: []
+      summary: Liveness probe
+      responses:
+        "200": { description: OK }
+  /auth/token/:
+    post:
+      tags: [auth]
+      security: []
+      summary: Obtain JWT pair
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username: { type: string }
+                password: { type: string, format: password }
+      responses:
+        "200":
+          description: Tokens and user
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  access: { type: string }
+                  refresh: { type: string }
+                  user: { $ref: "#/components/schemas/User" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /auth/token/refresh/:
+    post:
+      tags: [auth]
+      security: []
+      summary: Refresh access token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refresh]
+              properties:
+                refresh: { type: string }
+      responses:
+        "200":
+          description: New access token
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  access: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /auth/me/:
+    get:
+      tags: [auth]
+      summary: Current user
+      responses:
+        "200":
+          description: User
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /devices/:
+    get:
+      tags: [devices]
+      summary: List visible devices
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - { name: is_active, in: query, schema: { type: boolean } }
+        - { name: connectivity_status, in: query, schema: { $ref: "#/components/schemas/Connectivity" } }
+        - { name: uid, in: query, schema: { type: string } }
+        - { name: search, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: Paginated devices
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Page"
+                  - type: object
+                    properties:
+                      results: { type: array, items: { $ref: "#/components/schemas/Device" } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      tags: [devices]
+      summary: Create device (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DeviceInput" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Device" }
+        "400": { description: Validation error }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /devices/{id}/:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [devices]
+      summary: Device detail
+      responses:
+        "200":
+          description: Device
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Device" }
+        "404": { description: Not found or not visible }
+    patch:
+      tags: [devices]
+      summary: Update device (admin)
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DeviceInput" }
+      responses:
+        "200": { description: Updated }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    delete:
+      tags: [devices]
+      summary: Delete device (admin)
+      responses:
+        "204": { description: Deleted }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /devices/{id}/thresholds/:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    patch:
+      tags: [devices]
+      summary: Update thresholds (supervisor, admin)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                temp_min: { type: number }
+                temp_max: { type: number }
+                humidity_min: { type: number }
+                humidity_max: { type: number }
+      responses:
+        "200": { description: Updated device }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /devices/{id}/led/:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      tags: [devices]
+      summary: Publish an LED command to the device control topic (supervisor, admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [state]
+              properties:
+                state: { type: string, enum: ["on", "off", toggle] }
+      responses:
+        "200":
+          description: Command published
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  topic: { type: string }
+                  payload: { type: object }
+                  led_state: { type: boolean }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "503": { description: MQTT broker unreachable }
+  /devices/{id}/measurements/:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+      - { name: limit, in: query, schema: { type: integer, default: 100, maximum: 1000 } }
+    get:
+      tags: [data]
+      summary: Latest readings of a device
+      responses:
+        "200":
+          description: Readings (newest first)
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Measurement" } }
+  /assignments/:
+    get:
+      tags: [admin]
+      summary: List assignments (supervisor, admin)
+      responses:
+        "200": { description: Paginated assignments }
+    post:
+      tags: [admin]
+      summary: Assign a device to a user (admin)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [device, user]
+              properties:
+                device: { type: integer }
+                user: { type: integer }
+                role: { type: string, enum: [worker, supervisor] }
+      responses:
+        "201": { description: Created }
+  /assignments/{id}/:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    delete:
+      tags: [admin]
+      summary: Remove assignment (admin)
+      responses:
+        "204": { description: Deleted }
+  /measurements/:
+    get:
+      tags: [data]
+      summary: List readings of visible devices
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - { name: device, in: query, schema: { type: integer } }
+        - { name: device_uid, in: query, schema: { type: string } }
+        - { name: since, in: query, schema: { type: string, format: date-time } }
+        - { name: until, in: query, schema: { type: string, format: date-time } }
+      responses:
+        "200": { description: Paginated measurements }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /connectivity-logs/:
+    get:
+      tags: [data]
+      summary: Online/offline transitions
+      responses:
+        "200": { description: Paginated logs }
+  /incidents/:
+    get:
+      tags: [incidents]
+      summary: List incidents
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - { name: device, in: query, schema: { type: integer } }
+        - { name: kind, in: query, schema: { $ref: "#/components/schemas/IncidentKind" } }
+        - { name: status, in: query, schema: { type: string, enum: [open, acknowledged, resolved] } }
+        - { name: active, in: query, schema: { type: boolean } }
+      responses:
+        "200":
+          description: Paginated incidents
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Page"
+                  - type: object
+                    properties:
+                      results: { type: array, items: { $ref: "#/components/schemas/Incident" } }
+  /incidents/{id}/acknowledge/:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      tags: [incidents]
+      summary: Acknowledge an open incident
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Comment" }
+      responses:
+        "200": { description: Incident }
+        "400": { description: Not open }
+  /incidents/{id}/resolve/:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      tags: [incidents]
+      summary: Resolve manually (supervisor, admin)
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Comment" }
+      responses:
+        "200": { description: Incident }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /statistics/overview/:
+    get:
+      tags: [statistics]
+      summary: KPIs over a time window
+      parameters: [{ $ref: "#/components/parameters/Hours" }, { $ref: "#/components/parameters/DeviceFilter" }]
+      responses:
+        "200": { description: Overview object }
+        "400": { description: Invalid hours }
+  /statistics/devices/:
+    get:
+      tags: [statistics]
+      summary: Per-device statistics
+      parameters: [{ $ref: "#/components/parameters/Hours" }, { $ref: "#/components/parameters/DeviceFilter" }]
+      responses:
+        "200": { description: Array of device statistics }
+  /statistics/timeseries/:
+    get:
+      tags: [statistics]
+      summary: Hourly aggregates per device
+      parameters: [{ $ref: "#/components/parameters/Hours" }, { $ref: "#/components/parameters/DeviceFilter" }]
+      responses:
+        "200": { description: Array of hourly buckets }
+  /users/:
+    get:
+      tags: [admin]
+      summary: List users (admin)
+      responses:
+        "200": { description: Paginated users }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [admin]
+      summary: Create user (admin)
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UserInput" }
+      responses:
+        "201": { description: Created }
+  /users/{id}/:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    patch:
+      tags: [admin]
+      summary: Update user / role (admin)
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UserInput" }
+      responses:
+        "200": { description: Updated }
+    delete:
+      tags: [admin]
+      summary: Delete user (admin; not yourself)
+      responses:
+        "204": { description: Deleted }
+        "400": { description: Cannot delete yourself }
+  /resources/:
+    get:
+      tags: [admin]
+      summary: List resources
+      responses:
+        "200": { description: Paginated resources }
+    post:
+      tags: [admin]
+      summary: Create resource (supervisor, admin)
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Resource" }
+      responses:
+        "201": { description: Created }
+  /resources/{id}/:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    patch:
+      tags: [admin]
+      summary: Update resource (supervisor, admin)
+      responses:
+        "200": { description: Updated }
+    delete:
+      tags: [admin]
+      summary: Delete resource (supervisor, admin)
+      responses:
+        "204": { description: Deleted }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    Id: { name: id, in: path, required: true, schema: { type: integer } }
+    Page: { name: page, in: query, schema: { type: integer, minimum: 1 } }
+    PageSize: { name: page_size, in: query, schema: { type: integer, maximum: 500 } }
+    Hours: { name: hours, in: query, schema: { type: integer, minimum: 1, maximum: 2160, default: 24 } }
+    DeviceFilter: { name: device, in: query, schema: { type: integer } }
+  responses:
+    Unauthorized:
+      description: Missing or invalid token
+    Forbidden:
+      description: Role not allowed
+  schemas:
+    Role: { type: string, enum: [admin, supervisor, worker] }
+    Connectivity: { type: string, enum: [unknown, online, offline] }
+    IncidentKind: { type: string, enum: [temp_high, temp_low, humidity_high, humidity_low, offline] }
+    Page:
+      type: object
+      properties:
+        count: { type: integer }
+        next: { type: string, nullable: true }
+        previous: { type: string, nullable: true }
+    Comment:
+      type: object
+      properties:
+        comment: { type: string }
+    User:
+      type: object
+      properties:
+        id: { type: integer }
+        username: { type: string }
+        first_name: { type: string }
+        last_name: { type: string }
+        email: { type: string }
+        is_active: { type: boolean }
+        role: { $ref: "#/components/schemas/Role" }
+        phone: { type: string }
+    UserInput:
+      type: object
+      properties:
+        username: { type: string }
+        password: { type: string, format: password, writeOnly: true }
+        first_name: { type: string }
+        last_name: { type: string }
+        email: { type: string }
+        role: { $ref: "#/components/schemas/Role" }
+        is_active: { type: boolean }
+    DeviceInput:
+      type: object
+      required: [uid, name, mqtt_topic]
+      properties:
+        uid: { type: string }
+        name: { type: string }
+        location: { type: string }
+        mqtt_topic: { type: string, example: coldchain/sensors/esp8266-coldroom-01 }
+        is_active: { type: boolean }
+        temp_min: { type: number, default: 2 }
+        temp_max: { type: number, default: 8 }
+        humidity_min: { type: number, default: 30 }
+        humidity_max: { type: number, default: 70 }
+    Device:
+      allOf:
+        - $ref: "#/components/schemas/DeviceInput"
+        - type: object
+          properties:
+            id: { type: integer }
+            control_topic: { type: string }
+            last_seen_at: { type: string, format: date-time, nullable: true }
+            connectivity_status: { $ref: "#/components/schemas/Connectivity" }
+            led_state: { type: boolean }
+            latest_measurement:
+              nullable: true
+              type: object
+              properties:
+                temperature: { type: number }
+                humidity: { type: number }
+                recorded_at: { type: string, format: date-time }
+                received_at: { type: string, format: date-time }
+            active_incidents: { type: integer }
+    Measurement:
+      type: object
+      properties:
+        id: { type: integer }
+        device: { type: integer }
+        device_uid: { type: string }
+        temperature: { type: number }
+        humidity: { type: number }
+        sequence: { type: integer, nullable: true }
+        recorded_at: { type: string, format: date-time }
+        received_at: { type: string, format: date-time }
+    Incident:
+      type: object
+      properties:
+        id: { type: integer }
+        device: { type: integer }
+        device_name: { type: string }
+        kind: { $ref: "#/components/schemas/IncidentKind" }
+        status: { type: string, enum: [open, acknowledged, resolved] }
+        message: { type: string }
+        threshold: { type: number, nullable: true }
+        first_value: { type: number, nullable: true }
+        peak_value: { type: number, nullable: true }
+        last_value: { type: number, nullable: true }
+        opened_at: { type: string, format: date-time }
+        acknowledged_at: { type: string, format: date-time, nullable: true }
+        resolved_at: { type: string, format: date-time, nullable: true }
+        auto_resolved: { type: boolean }
+        comment: { type: string }
+        duration_minutes: { type: number }
+    Resource:
+      type: object
+      properties:
+        id: { type: integer, readOnly: true }
+        name: { type: string }
+        kind: { type: string, enum: [cold_room, freezer, fridge, truck, container, other] }
+        location: { type: string }
+        description: { type: string }
+        capacity: { type: string }
+        device: { type: integer, nullable: true }
+        is_active: { type: boolean }
