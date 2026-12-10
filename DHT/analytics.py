@@ -17,6 +17,8 @@ from .models import (
     IncidentStatus,
     Measurement,
 )
+from .anomaly_detection import detect_anomalies
+from .notifications import send_telegram_incident_alert
 
 logger = logging.getLogger(__name__)
 
@@ -27,7 +29,6 @@ METRICS = (
     ("humidity", "humidity_min", "humidity_max", IncidentKind.HUMIDITY_LOW, IncidentKind.HUMIDITY_HIGH,
      "INCIDENT_HYSTERESIS_HUMIDITY", "%"),
 )
-
 
 def active_incidents(device):
     return Incident.objects.filter(device=device).exclude(status=IncidentStatus.RESOLVED)
@@ -46,6 +47,7 @@ def _open_incident(device, kind, value, threshold, when, message):
     except IntegrityError:  # opened concurrently by another worker
         return active_incidents(device).filter(kind=kind).first(), False
     logger.warning("Incident opened: %s", incident)
+    send_telegram_incident_alert(incident)
     return incident, True
 
 
@@ -113,12 +115,78 @@ def evaluate_measurement(measurement):
             if created:
                 opened.append(incident)
 
+    anomaly_result = _evaluate_anomalies(measurement)
+    opened.extend(anomaly_result["opened"])
+    resolved.extend(anomaly_result["resolved"])
+    return {"opened": opened, "resolved": resolved}
+
+
+def _evaluate_anomalies(measurement):
+    """Open or recover anomaly incidents from signals returned by the detector."""
+    device = measurement.device
+    opened, resolved = [], []
+    for signal in detect_anomalies(measurement):
+        incident = active_incidents(device).filter(kind=signal.kind).first()
+
+        if incident:
+            if signal.recovered:
+                resolved.append(_resolve(incident, measurement.recorded_at))
+                continue
+            incident.last_value = signal.value
+            if (
+                incident.peak_value is None
+                or abs(signal.value - signal.baseline) > abs(incident.peak_value - signal.baseline)
+            ):
+                incident.peak_value = signal.value
+            incident.save(update_fields=["last_value", "peak_value"])
+            continue
+
+        if not signal.confirmed:
+            continue
+
+        boundary = (
+            signal.baseline + signal.deviation_limit
+            if signal.value > signal.baseline
+            else signal.baseline - signal.deviation_limit
+        )
+        message = (
+            f"{signal.metric.capitalize()} {signal.value:.1f}{signal.unit} is unusual; "
+            f"baseline {signal.baseline:.1f}{signal.unit}, expected deviation at most "
+            f"{signal.deviation_limit:.1f}{signal.unit}"
+        )
+        new_incident, created = _open_incident(
+            device, signal.kind, signal.value, boundary, measurement.recorded_at, message,
+        )
+        if created:
+            opened.append(new_incident)
+
     return {"opened": opened, "resolved": resolved}
 
 
 def resolve_offline_incident(device, when):
     for incident in active_incidents(device).filter(kind=IncidentKind.OFFLINE):
         _resolve(incident, when)
+
+
+def send_due_incident_reminders(now=None):
+    """Send Telegram reminders for active incidents at the configured interval."""
+    if not settings.TELEGRAM_BOT_TOKEN or not settings.TELEGRAM_CHAT_ID:
+        return []
+
+    now = now or timezone.now()
+    cutoff = now - timedelta(seconds=settings.TELEGRAM_ALERT_REPEAT_SECONDS)
+    due = (
+        Incident.objects.filter(status__in=[IncidentStatus.OPEN, IncidentStatus.ACKNOWLEDGED])
+        .filter(Q(last_telegram_alert_at__isnull=True) | Q(last_telegram_alert_at__lte=cutoff))
+        .select_related("device")
+    )
+    sent = []
+    for incident in due:
+        incident.last_telegram_alert_at = now
+        incident.save(update_fields=["last_telegram_alert_at"])
+        if send_telegram_incident_alert(incident):
+            sent.append(incident.pk)
+    return sent
 
 
 def detect_offline_devices(now=None, timeout_seconds=None):
@@ -148,7 +216,8 @@ def detect_offline_devices(now=None, timeout_seconds=None):
 def run_monitoring_cycle(now=None):
     """One pass of the background monitor (used by monitor_incidents)."""
     offline = detect_offline_devices(now=now)
-    return {"offline": [d.uid for d in offline]}
+    reminders = send_due_incident_reminders(now=now)
+    return {"offline": [d.uid for d in offline], "telegram_reminders": reminders}
 
 
 # --- Statistics -----------------------------------------------------------------

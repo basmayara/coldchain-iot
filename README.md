@@ -6,6 +6,13 @@ threshold breaches and offline devices, and exposes a **JWT-secured REST API** c
 **React (Vite + TypeScript)** web dashboard and a **React Native / Expo** mobile app. Operators
 can switch an **LED** on the device remotely through MQTT.
 
+The backend also flags unusual temperature and humidity patterns against each
+device's recent real readings. It uses a robust median/MAD baseline from 20
+readings, requires two consecutive outliers to open an anomaly incident, and
+auto-resolves after three normal readings. Simulated demo readings are excluded;
+threshold and offline alerts remain independent. This local statistical detector
+does not send sensor data to an external AI service.
+
 ```
  ESP8266 + DHT11 ──MQTT──▶ Mosquitto :1883 ──▶ run_mqtt_client ──▶ SQLite ◀── monitor_incidents
         ▲                       │                                    │
@@ -109,8 +116,17 @@ All configuration comes from environment variables (see `.env.example`). Key one
 | `DEBUG`, `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`, `CORS_ALLOWED_ORIGINS` | Web security |
 | `MQTT_BROKER_HOST`, `MQTT_BROKER_PORT`, `MQTT_TOPIC`, `MQTT_USERNAME`, `MQTT_PASSWORD` | Broker connection |
 | `MQTT_CONTROL_TOPIC_TEMPLATE` | LED command topic, default `coldchain/control/{uid}/led` |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Optional Telegram bot incident-message destination |
+| `TELEGRAM_ALERT_REPEAT_SECONDS` | Repeat interval for active-incident Telegram alerts (default 300 seconds) |
 | `DEVICE_OFFLINE_TIMEOUT_SECONDS` | Silence before a device is marked offline (default 300) |
 | `INCIDENT_HYSTERESIS_TEMPERATURE`, `INCIDENT_HYSTERESIS_HUMIDITY` | Recovery margins |
+
+Telegram alerts are sent when a new incident opens and repeated at the configured
+interval while it remains active; keep `monitor_incidents` running for reminders.
+Create a bot with Telegram's
+BotFather, start a chat with that bot, then put its token and your chat ID in the
+local `.env` file. Never commit or share the bot token. Telegram bots cannot
+initiate voice calls; this integration sends text messages only.
 
 ## Roles
 

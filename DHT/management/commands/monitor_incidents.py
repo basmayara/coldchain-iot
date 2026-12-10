@@ -26,6 +26,12 @@ class Command(BaseCommand):
                 self.stdout.write(self.style.WARNING(f"Marked offline: {', '.join(result['offline'])}"))
             else:
                 self.stdout.write("Monitoring pass complete: no new offline devices.")
+            if result["telegram_reminders"]:
+                self.stdout.write(
+                    self.style.SUCCESS(
+                        f"Telegram reminders sent for incidents: {', '.join(map(str, result['telegram_reminders']))}"
+                    )
+                )
             if options["once"]:
                 return
             time.sleep(interval)

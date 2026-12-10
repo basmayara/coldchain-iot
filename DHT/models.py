@@ -137,6 +137,8 @@ class IncidentKind(models.TextChoices):
     TEMP_LOW = "temp_low", "Temperature too low"
     HUMIDITY_HIGH = "humidity_high", "Humidity too high"
     HUMIDITY_LOW = "humidity_low", "Humidity too low"
+    TEMP_ANOMALY = "temp_anomaly", "Unusual temperature pattern"
+    HUMIDITY_ANOMALY = "humidity_anomaly", "Unusual humidity pattern"
     OFFLINE = "offline", "Device offline"
 
 
@@ -155,6 +157,7 @@ class Incident(models.Model):
     first_value = models.FloatField(null=True, blank=True)
     peak_value = models.FloatField(null=True, blank=True)
     last_value = models.FloatField(null=True, blank=True)
+    last_telegram_alert_at = models.DateTimeField(null=True, blank=True)
     opened_at = models.DateTimeField()
     acknowledged_at = models.DateTimeField(null=True, blank=True)
     acknowledged_by = models.ForeignKey(

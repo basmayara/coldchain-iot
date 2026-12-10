@@ -163,6 +163,9 @@ MQTT_CLIENT_ID = os.environ.get("MQTT_CLIENT_ID", "coldchain-backend")
 MQTT_CONTROL_TOPIC_TEMPLATE = os.environ.get(
     "MQTT_CONTROL_TOPIC_TEMPLATE", "coldchain/control/{uid}/led"
 )
+TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+TELEGRAM_ALERT_REPEAT_SECONDS = env_int("TELEGRAM_ALERT_REPEAT_SECONDS", 300)
 
 # --- Monitoring ---------------------------------------------------------------
 DEVICE_OFFLINE_TIMEOUT_SECONDS = env_int("DEVICE_OFFLINE_TIMEOUT_SECONDS", 300)

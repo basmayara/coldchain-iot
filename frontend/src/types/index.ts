@@ -1,7 +1,14 @@
 export type Role = "admin" | "supervisor" | "worker";
 export type Connectivity = "online" | "offline" | "unknown";
 export type IncidentStatus = "open" | "acknowledged" | "resolved";
-export type IncidentKind = "temp_high" | "temp_low" | "humidity_high" | "humidity_low" | "offline";
+export type IncidentKind =
+  | "temp_high"
+  | "temp_low"
+  | "humidity_high"
+  | "humidity_low"
+  | "temp_anomaly"
+  | "humidity_anomaly"
+  | "offline";
 
 export interface Paginated<T> {
   count: number;
