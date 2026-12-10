@@ -21,6 +21,28 @@ does not send sensor data to an external AI service.
                                                                React web    Expo mobile
 ```
 
+## Screenshots
+
+**Login**
+
+![Login page](docs/screenshots/login.png)
+
+**Dashboard**: devices online, open incidents, compliance, averages and hourly charts per device
+
+![Dashboard](docs/screenshots/dashboard.png)
+
+**Devices**: live temperature and humidity, thresholds, status and remote LED control
+
+![Devices](docs/screenshots/devices.png)
+
+**Incidents**: threshold breaches and offline alerts, with acknowledge and resolve actions
+
+![Incidents](docs/screenshots/incidents.png)
+
+**Resources**: cold rooms, freezers and refrigerated trucks linked to their devices
+
+![Resources](docs/screenshots/resources.png)
+
 ## Repository layout
 
 | Path | Contents |
