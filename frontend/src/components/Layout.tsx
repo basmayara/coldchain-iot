@@ -6,7 +6,10 @@ export default function Layout() {
   return (
     <div className="layout">
       <header className="topbar">
-        <div className="brand">❄ Cold Chain Monitor</div>
+        <div className="brand">
+          <span className="brand-mark" aria-hidden="true">❄</span>
+          <span>Cold Chain Monitor</span>
+        </div>
         <nav>
           <NavLink to="/" end>Dashboard</NavLink>
           <NavLink to="/devices">Devices</NavLink>
