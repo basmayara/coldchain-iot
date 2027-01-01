@@ -36,6 +36,18 @@ export const INCIDENT_LABELS: Record<string, string> = {
   offline: "Device offline",
 };
 
+/** Must match `Cause` in DHT/models.py. */
+export const CAUSE_LABELS: Record<string, string> = {
+  door_open: "Door left open",
+  warm_load: "Warm goods or heat source",
+  cooling_failure: "Cooling unit problem",
+  overcooling: "Thermostat set too cold",
+  moisture: "Water or damaged door seal",
+  sensor_fault: "Sensor problem",
+  connection_lost: "Power or network problem",
+  other: "Another cause",
+};
+
 export const RESOURCE_LABELS: Record<string, string> = {
   cold_room: "Cold room",
   freezer: "Freezer",
@@ -44,3 +56,7 @@ export const RESOURCE_LABELS: Record<string, string> = {
   container: "Container",
   other: "Other",
 };
+
+/** Turn a date input ("2027-01-31") into the start or end of that local day. */
+export const dayStart = (day: string) => (day ? new Date(`${day}T00:00:00`).toISOString() : undefined);
+export const dayEnd = (day: string) => (day ? new Date(`${day}T23:59:59.999`).toISOString() : undefined);

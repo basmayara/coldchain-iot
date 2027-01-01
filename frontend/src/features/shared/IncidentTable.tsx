@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import StatusBadge from "../../components/StatusBadge";
 import { asArray } from "../../lib/array";
 import { fmtDate, fmtNumber, INCIDENT_LABELS } from "../../lib/format";
@@ -41,9 +42,11 @@ export default function IncidentTable({ incidents, onChanged, compact = false }:
         <table>
           <thead>
             <tr>
+              <th>Incident</th>
               <th>Status</th>
               <th>Device</th>
               <th>Type</th>
+              <th>Probable cause</th>
               {!compact && <th>Peak / threshold</th>}
               <th>Opened</th>
               {!compact && <th>Duration</th>}
@@ -53,9 +56,11 @@ export default function IncidentTable({ incidents, onChanged, compact = false }:
           <tbody>
             {rows.map((incident) => (
               <tr key={incident.id}>
+                <td><Link to={`/incidents/${incident.id}`}>{incident.reference ?? `#${incident.id}`}</Link></td>
                 <td><StatusBadge status={incident.status} /></td>
                 <td>{incident.device_name}</td>
                 <td title={incident.message}>{INCIDENT_LABELS[incident.kind] ?? incident.kind}</td>
+                <td>{incident.diagnosis?.feedback_label || incident.diagnosis?.cause_label || "—"}</td>
                 {!compact && (
                   <td className="num">
                     {incident.kind === "offline"
@@ -68,7 +73,7 @@ export default function IncidentTable({ incidents, onChanged, compact = false }:
                 <td className="actions">
                   {incident.status === "open" && (
                     <button type="button" className="btn btn-small" disabled={busy === incident.id} onClick={() => run(incident.id, "ack")}>
-                      Acknowledge
+                      Mark as seen
                     </button>
                   )}
                   {incident.status !== "resolved" && hasRole("admin", "supervisor") && (

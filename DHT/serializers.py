@@ -4,11 +4,20 @@ from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
 from .models import (
+    Agency,
+    AuditLog,
+    Cause,
+    City,
     ConnectivityLog,
     Device,
     DeviceAssignment,
+    Diagnosis,
+    EscalationSettings,
     Incident,
+    IncidentEvent,
+    IncidentMessage,
     Measurement,
+    Notification,
     Resource,
     Role,
     UserProfile,
@@ -181,11 +190,29 @@ class ConnectivityLogSerializer(serializers.ModelSerializer):
         fields = ["id", "device", "device_uid", "status", "changed_at", "note"]
 
 
+class DiagnosisSerializer(serializers.ModelSerializer):
+    cause_label = serializers.CharField(source="get_cause_display", read_only=True)
+    feedback_label = serializers.CharField(source="get_feedback_cause_display", read_only=True)
+    feedback_by = UserBriefSerializer(read_only=True)
+
+    class Meta:
+        model = Diagnosis
+        fields = [
+            "cause", "cause_label", "confidence", "explanation", "action", "alternatives",
+            "updated_at", "feedback_cause", "feedback_label", "feedback_by", "feedback_at",
+        ]
+
+
 class IncidentSerializer(serializers.ModelSerializer):
     device_name = serializers.CharField(source="device.name", read_only=True)
     device_uid = serializers.CharField(source="device.uid", read_only=True)
     acknowledged_by = UserBriefSerializer(read_only=True)
     resolved_by = UserBriefSerializer(read_only=True)
+    assigned_to = UserBriefSerializer(read_only=True)
+    reference = serializers.CharField(read_only=True)
+    severity = serializers.CharField(read_only=True)
+    diagnosis = serializers.SerializerMethodField()
+    message_count = serializers.IntegerField(read_only=True, default=0)
     duration_minutes = serializers.SerializerMethodField()
 
     class Meta:
@@ -195,8 +222,14 @@ class IncidentSerializer(serializers.ModelSerializer):
             "threshold", "first_value", "peak_value", "last_value",
             "opened_at", "acknowledged_at", "acknowledged_by",
             "resolved_at", "resolved_by", "auto_resolved", "comment", "duration_minutes",
+            "reference", "severity", "assigned_to", "work_started_at", "escalation_level",
+            "products_at_risk", "diagnosis", "message_count",
         ]
         read_only_fields = fields
+
+    def get_diagnosis(self, obj):
+        diagnosis = getattr(obj, "diagnosis", None)
+        return DiagnosisSerializer(diagnosis).data if diagnosis else None
 
     def get_duration_minutes(self, obj):
         from django.utils import timezone
@@ -209,17 +242,87 @@ class IncidentActionSerializer(serializers.Serializer):
     comment = serializers.CharField(required=False, allow_blank=True, max_length=2000)
 
 
+class AssignIncidentSerializer(serializers.Serializer):
+    user = serializers.PrimaryKeyRelatedField(queryset=User.objects.filter(is_active=True))
+
+
+class DiagnosisFeedbackSerializer(serializers.Serializer):
+    cause = serializers.ChoiceField(choices=[c for c in Cause.choices if c[0] != Cause.UNKNOWN])
+
+
+class IncidentMessageSerializer(serializers.ModelSerializer):
+    author = UserBriefSerializer(read_only=True)
+
+    class Meta:
+        model = IncidentMessage
+        fields = ["id", "author", "body", "created_at"]
+        read_only_fields = ["created_at"]
+
+
+class IncidentEventSerializer(serializers.ModelSerializer):
+    actor = UserBriefSerializer(read_only=True)
+
+    class Meta:
+        model = IncidentEvent
+        fields = ["id", "kind", "text", "actor", "at"]
+
+
+class NotificationSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Notification
+        fields = ["id", "incident", "level", "title", "body", "created_at", "read_at"]
+
+
+class EscalationSettingsSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = EscalationSettings
+        fields = ["reminder_minutes", "supervisor_minutes", "admin_minutes"]
+        extra_kwargs = {name: {"min_value": 1, "max_value": 10080} for name in fields}
+
+    def validate(self, attrs):
+        if not attrs["reminder_minutes"] < attrs["supervisor_minutes"] < attrs["admin_minutes"]:
+            raise serializers.ValidationError("Each delay must be longer than the one before it.")
+        return attrs
+
+
+class AuditLogSerializer(serializers.ModelSerializer):
+    actor_name = serializers.CharField(source="actor.username", default=None, read_only=True)
+
+    class Meta:
+        model = AuditLog
+        fields = ["id", "actor_name", "action", "target", "at"]
+
+
+class CitySerializer(serializers.ModelSerializer):
+    agency_count = serializers.IntegerField(read_only=True, default=0)
+
+    class Meta:
+        model = City
+        fields = ["id", "code", "name", "agency_count"]
+
+
+class AgencySerializer(serializers.ModelSerializer):
+    city_name = serializers.CharField(source="city.name", read_only=True)
+
+    class Meta:
+        model = Agency
+        fields = ["id", "code", "name", "city", "city_name", "address"]
+
+
 class LedCommandSerializer(serializers.Serializer):
     state = serializers.ChoiceField(choices=["on", "off", "toggle"])
 
 
 class ResourceSerializer(serializers.ModelSerializer):
     device_name = serializers.CharField(source="device.name", read_only=True, default=None)
+    agency_name = serializers.CharField(source="agency.name", read_only=True, default=None)
+    city_name = serializers.CharField(source="agency.city.name", read_only=True, default=None)
 
     class Meta:
         model = Resource
         fields = [
             "id", "name", "kind", "location", "description", "capacity",
-            "device", "device_name", "is_active", "created_at", "updated_at",
+            "device", "device_name", "agency", "agency_name", "city_name", "product",
+            "exposure_limit_minutes", "is_active", "created_at", "updated_at",
         ]
         read_only_fields = ["created_at", "updated_at"]

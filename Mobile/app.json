@@ -4,7 +4,7 @@
     "slug": "coldchain-monitor",
     "version": "1.0.0",
     "orientation": "portrait",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "light",
     "scheme": "coldchain",
     "ios": {
       "supportsTablet": true,

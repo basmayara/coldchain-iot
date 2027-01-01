@@ -35,6 +35,8 @@ const LABELS: Record<string, string> = {
   temp_low: "Temperature too low",
   humidity_high: "Humidity too high",
   humidity_low: "Humidity too low",
+  temp_anomaly: "Unusual temperature pattern",
+  humidity_anomaly: "Unusual humidity pattern",
   offline: "Device offline",
 };
 

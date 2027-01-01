@@ -113,7 +113,74 @@ export interface Incident {
   auto_resolved: boolean;
   comment: string;
   duration_minutes: number;
+  reference: string;
+  severity: "warning" | "critical";
+  assigned_to: UserBrief | null;
+  work_started_at: string | null;
+  escalation_level: number;
+  products_at_risk: boolean;
+  diagnosis: Diagnosis | null;
+  message_count: number;
 }
+
+export interface Diagnosis {
+  cause: string;
+  cause_label: string;
+  confidence: number | null;
+  explanation: string;
+  action: string;
+  alternatives: { cause: string; label: string; confidence: number }[];
+  feedback_cause: string;
+  feedback_label: string;
+  feedback_by: UserBrief | null;
+  feedback_at: string | null;
+}
+
+export interface IncidentMessage {
+  id: number;
+  author: UserBrief | null;
+  body: string;
+  created_at: string;
+}
+
+export interface IncidentEvent {
+  id: number;
+  kind: string;
+  text: string;
+  actor: UserBrief | null;
+  at: string;
+}
+
+export interface AppNotification {
+  id: number;
+  incident: number | null;
+  level: "info" | "critical";
+  title: string;
+  body: string;
+  created_at: string;
+  read_at: string | null;
+}
+
+export interface Report {
+  window_hours: number;
+  totals: {
+    incidents: number; resolved: number; not_seen: number; escalated: number; products_at_risk: number;
+    minutes_to_seen: number | null; minutes_to_resolve: number | null;
+  };
+  by_day: { day: string; count: number }[];
+  by_cause: { cause: string; count: number }[];
+  by_person: { username: string; seen: number; minutes_to_seen: number | null }[];
+  sensors: {
+    device_id: number; name: string; uid: string; connectivity_status: Connectivity; last_seen_at: string | null;
+    readings: number; disconnections: number; temperature: number | null;
+  }[];
+  doctor: {
+    algorithm: string; simulated_examples: number; confirmed_examples: number; answers: number; agreement_rate: number | null;
+  };
+}
+
+export interface City { id: number; code: string; name: string; agency_count: number }
+export interface Agency { id: number; code: string; name: string; city: number; city_name: string; address: string }
 
 export interface Overview {
   window_hours: number;
@@ -127,6 +194,7 @@ export interface Overview {
     acknowledged: number;
     resolved_in_window: number;
     opened_in_window: number;
+    products_at_risk: number;
     active_by_kind: Partial<Record<IncidentKind, number>>;
     mttr_minutes: number | null;
   };
@@ -168,6 +236,11 @@ export interface Resource {
   capacity: string;
   device: number | null;
   device_name: string | null;
+  agency: number | null;
+  agency_name: string | null;
+  city_name: string | null;
+  product: string;
+  exposure_limit_minutes: number | null;
   is_active: boolean;
   created_at: string;
   updated_at: string;

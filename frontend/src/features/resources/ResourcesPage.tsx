@@ -5,18 +5,19 @@ import { useAsync } from "../../hooks/useAsync";
 import { asArray } from "../../lib/array";
 import { RESOURCE_LABELS } from "../../lib/format";
 import { listDevices } from "../../services/devices";
-import { createResource, deleteResource, listResources, updateResource, type ResourceInput } from "../../services/resources";
-import type { Device, Resource, ResourceKind } from "../../types";
+import { createResource, deleteResource, listAgencies, listResources, updateResource, type ResourceInput } from "../../services/resources";
+import type { Agency, Device, Resource, ResourceKind } from "../../types";
 import { useAuth } from "../auth/AuthContext";
 import PageHeader from "../shared/PageHeader";
+import SitesCard from "./SitesCard";
 
-const EMPTY: ResourceInput = { name: "", kind: "cold_room", location: "", capacity: "", description: "", device: null };
+const EMPTY: ResourceInput = { name: "", kind: "cold_room", location: "", capacity: "", description: "", device: null, agency: null, product: "", exposure_limit_minutes: null };
 
 export default function ResourcesPage() {
   const { hasRole } = useAuth();
   const canEdit = hasRole("admin", "supervisor");
   const { data, error, loading, reload } = useAsync(
-    async () => ({ resources: await listResources(), devices: await listDevices() }),
+    async () => ({ resources: await listResources(), devices: await listDevices(), agencies: await listAgencies() }),
     [],
   );
   const [editing, setEditing] = useState<Resource | "new" | null>(null);
@@ -25,6 +26,7 @@ export default function ResourcesPage() {
 
   const resources = asArray<Resource>(data?.resources);
   const devices = asArray<Device>(data?.devices);
+  const agencies = asArray<Agency>(data?.agencies);
 
   function open(resource: Resource | "new") {
     setEditing(resource);
@@ -32,6 +34,7 @@ export default function ResourcesPage() {
     setForm(resource === "new" ? EMPTY : {
       name: resource.name, kind: resource.kind, location: resource.location,
       capacity: resource.capacity, description: resource.description, device: resource.device,
+      agency: resource.agency, product: resource.product, exposure_limit_minutes: resource.exposure_limit_minutes,
     });
   }
 
@@ -74,6 +77,26 @@ export default function ResourcesPage() {
               {devices.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
             </select>
           </label>
+          <label>
+            Agency
+            <select
+              value={form.agency ?? ""}
+              onChange={(e) => setForm({ ...form, agency: e.target.value ? Number(e.target.value) : null })}
+            >
+              <option value="">None</option>
+              {agencies.map((a) => <option key={a.id} value={a.id}>{a.name} ({a.city_name})</option>)}
+            </select>
+          </label>
+          <label>Product stored<input value={form.product ?? ""} onChange={(e) => setForm({ ...form, product: e.target.value })} /></label>
+          <label>
+            Longest time out of range (minutes)
+            <input
+              type="number"
+              min={1}
+              value={form.exposure_limit_minutes ?? ""}
+              onChange={(e) => setForm({ ...form, exposure_limit_minutes: e.target.value ? Number(e.target.value) : null })}
+            />
+          </label>
           <label className="full">Description<textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></label>
           {formError && <div role="alert" className="alert alert-error full">{formError}</div>}
           <div className="full form-actions">
@@ -88,14 +111,16 @@ export default function ResourcesPage() {
           {resources.length === 0 ? <p className="muted">No resources yet.</p> : (
             <div className="table-wrap">
               <table>
-                <thead><tr><th>Name</th><th>Type</th><th>Location</th><th>Capacity</th><th>Device</th><th aria-label="Actions" /></tr></thead>
+                <thead><tr><th>Name</th><th>Type</th><th>City / agency</th><th>Location</th><th>Product</th><th>Max out of range</th><th>Device</th><th aria-label="Actions" /></tr></thead>
                 <tbody>
                   {resources.map((r) => (
                     <tr key={r.id}>
                       <td>{r.name}</td>
                       <td>{RESOURCE_LABELS[r.kind] ?? r.kind}</td>
+                      <td>{r.agency_name ? `${r.city_name} / ${r.agency_name}` : "—"}</td>
                       <td>{r.location || "—"}</td>
-                      <td>{r.capacity || "—"}</td>
+                      <td>{r.product || "—"}</td>
+                      <td>{r.exposure_limit_minutes ? `${r.exposure_limit_minutes} min` : "—"}</td>
                       <td>{r.device_name ?? "—"}</td>
                       <td className="actions">
                         {canEdit && <button type="button" className="btn btn-small" onClick={() => open(r)}>Edit</button>}
@@ -122,6 +147,7 @@ export default function ResourcesPage() {
           )}
         </section>
       )}
+      {hasRole("admin") && <SitesCard agencies={agencies} onChanged={reload} />}
     </>
   );
 }

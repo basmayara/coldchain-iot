@@ -1,6 +1,6 @@
 import django_filters
 
-from .models import ConnectivityLog, Device, Incident, Measurement, Resource
+from .models import ConnectivityLog, Device, Incident, Measurement, Notification, Resource
 
 
 class DeviceFilter(django_filters.FilterSet):
@@ -45,4 +45,12 @@ class ConnectivityLogFilter(django_filters.FilterSet):
 class ResourceFilter(django_filters.FilterSet):
     class Meta:
         model = Resource
-        fields = ["kind", "device", "is_active"]
+        fields = ["kind", "device", "agency", "is_active"]
+
+
+class NotificationFilter(django_filters.FilterSet):
+    unread = django_filters.BooleanFilter(field_name="read_at", lookup_expr="isnull")
+
+    class Meta:
+        model = Notification
+        fields = ["unread"]

@@ -69,7 +69,7 @@ export default function DashboardPage() {
             value={`${overview.devices?.online ?? 0} / ${overview.devices?.total ?? 0}`}
             hint={`${overview.devices?.offline ?? 0} offline`}
           />
-          <KpiCard label="Open incidents" value={overview.incidents?.open ?? 0} hint={`${overview.incidents?.acknowledged ?? 0} acknowledged`} />
+          <KpiCard label="Alerts not seen" value={overview.incidents?.open ?? 0} hint={`${overview.incidents?.acknowledged ?? 0} seen, still active`} />
           <KpiCard
             label="Compliance"
             value={fmtNumber(overview.measurements?.compliance_rate, 1, "%")}
@@ -89,6 +89,12 @@ export default function DashboardPage() {
         </div>
       )}
 
+      {Boolean(overview?.incidents?.products_at_risk) && (
+        <div role="alert" className="alert alert-risk">
+          <span><strong>Products at risk.</strong> They stayed out of range too long. Check them before use.</span>
+          <Link to="/incidents">View incidents</Link>
+        </div>
+      )}
       {data && (
         <div className="chart-grid">
           <MetricChart title="Average temperature per hour, by device" unit="°C" metric="temperature_avg" points={data.series} />

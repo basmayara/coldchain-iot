@@ -141,6 +141,21 @@ export async function apiRequest<T = unknown>(path: string, options: RequestOpti
   return data as T;
 }
 
+/** Downloads a file that needs the access token (a plain link would get a 401). */
+export async function downloadFile(path: string, filename: string, params?: RequestOptions["params"]) {
+  const request = () =>
+    fetch(buildUrl(path, params), { headers: { Authorization: `Bearer ${tokenStore.access ?? ""}` } });
+  let response = await request();
+  if (response.status === 401 && (await refreshAccessToken())) response = await request();
+  if (!response.ok) throw new ApiError(response.status, `Export failed (${response.status})`);
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export const api = {
   get: <T>(path: string, params?: RequestOptions["params"], signal?: AbortSignal) =>
     apiRequest<T>(path, { params, signal }),

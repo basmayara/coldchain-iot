@@ -1,6 +1,6 @@
 import { api } from "../lib/api";
 import { asArray } from "../lib/array";
-import type { Resource, ResourceKind } from "../types";
+import type { Agency, City, Resource, ResourceKind } from "../types";
 
 export interface ResourceInput {
   name: string;
@@ -9,6 +9,9 @@ export interface ResourceInput {
   description?: string;
   capacity?: string;
   device?: number | null;
+  agency?: number | null;
+  product?: string;
+  exposure_limit_minutes?: number | null;
   is_active?: boolean;
 }
 
@@ -27,3 +30,15 @@ export function updateResource(id: number, input: Partial<ResourceInput>): Promi
 export function deleteResource(id: number) {
   return api.delete(`/resources/${id}/`);
 }
+
+export async function listCities(): Promise<City[]> {
+  return asArray<City>(await api.get("/cities/", { page_size: 500 }));
+}
+export async function listAgencies(): Promise<Agency[]> {
+  return asArray<Agency>(await api.get("/agencies/", { page_size: 500 }));
+}
+export const createCity = (input: { code: string; name: string }) => api.post<City>("/cities/", input);
+export const createAgency = (input: { code: string; name: string; city: number; address: string }) =>
+  api.post<Agency>("/agencies/", input);
+export const deleteCity = (id: number) => api.delete(`/cities/${id}/`);
+export const deleteAgency = (id: number) => api.delete(`/agencies/${id}/`);

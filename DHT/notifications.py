@@ -8,11 +8,51 @@ from django.utils import timezone
 
 logger = logging.getLogger("DHT.notifications")
 
+TELEGRAM_HINTS = {
+    400: "Telegram did not find the chat. Check TELEGRAM_CHAT_ID and send a message to the bot first.",
+    401: "Telegram refused the bot token. Check TELEGRAM_BOT_TOKEN.",
+    403: "The bot is blocked or not in the chat. Open the bot in Telegram and press Start.",
+    404: "Telegram refused the bot token. Check TELEGRAM_BOT_TOKEN.",
+}
 
-def send_telegram_incident_alert(incident):
-    token = settings.TELEGRAM_BOT_TOKEN
-    chat_id = settings.TELEGRAM_CHAT_ID
-    if not token or not chat_id:
+
+def is_configured():
+    return bool(settings.TELEGRAM_BOT_TOKEN and settings.TELEGRAM_CHAT_ID)
+
+
+def call_telegram(method, payload=None):
+    """Call the Bot API and return (result, error). Errors never contain the token."""
+    request = Request(
+        f"{settings.TELEGRAM_API_BASE}/bot{settings.TELEGRAM_BOT_TOKEN}/{method}",
+        data=json.dumps(payload or {}).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urlopen(request, timeout=5) as response:
+            result = json.loads(response.read().decode("utf-8"))
+    except HTTPError as exc:
+        return None, TELEGRAM_HINTS.get(exc.code, f"Telegram answered HTTP {exc.code}.")
+    except (URLError, OSError, ValueError) as exc:
+        return None, f"Telegram is unreachable ({type(exc).__name__})."
+    if not isinstance(result, dict) or result.get("ok") is not True:
+        description = result.get("description") if isinstance(result, dict) else None
+        return None, f"Telegram refused the message: {description or 'invalid API response'}"
+    return result.get("result"), None
+
+
+def send_telegram_text(text):
+    """Send one message to the configured chat. Returns True when Telegram accepted it."""
+    if not is_configured():
+        return False
+    _, error = call_telegram("sendMessage", {"chat_id": settings.TELEGRAM_CHAT_ID, "text": text[:4000]})
+    if error:
+        logger.error("Telegram message not sent: %s", error)
+    return error is None
+
+
+def send_telegram_incident_alert(incident, reminder=False):
+    if not is_configured():
         logger.warning(
             "Telegram alert skipped for incident %s: configure TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID",
             incident.pk,
@@ -24,7 +64,7 @@ def send_telegram_incident_alert(incident):
 
     device = incident.device
     lines = [
-        "Cold-chain incident opened",
+        f"🟠 Not seen yet: {incident.reference}" if reminder else f"🔴 New incident: {incident.reference}",
         f"Type: {incident.get_kind_display()}",
         f"Device: {device.name} ({device.uid})",
     ]
@@ -39,28 +79,11 @@ def send_telegram_incident_alert(incident):
         )
         lines.append(f"Limit: {incident.threshold:.1f}{unit}")
     lines.append(f"Opened: {timezone.localtime(incident.opened_at).isoformat(timespec='seconds')}")
+    diagnosis = getattr(incident, "diagnosis", None)
+    if diagnosis:
+        lines += ["", f"Probable cause: {diagnosis.get_cause_display()}", f"What to do: {diagnosis.action}"]
 
-    body = json.dumps({"chat_id": chat_id, "text": "\n".join(lines)}).encode("utf-8")
-    request = Request(
-        f"https://api.telegram.org/bot{token}/sendMessage",
-        data=body,
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-    try:
-        with urlopen(request, timeout=5) as response:
-            result = json.loads(response.read().decode("utf-8"))
-    except HTTPError as exc:
-        logger.error("Telegram alert failed for incident %s: HTTP %s", incident.pk, exc.code)
-        return False
-    except (URLError, OSError, json.JSONDecodeError, UnicodeDecodeError) as exc:
-        logger.error("Telegram alert failed for incident %s: %s", incident.pk, type(exc).__name__)
-        return False
-
-    if not isinstance(result, dict) or result.get("ok") is not True:
-        description = result.get("description", "invalid API response") if isinstance(result, dict) else "invalid API response"
-        logger.error("Telegram rejected incident %s: %s", incident.pk, description)
-        return False
-
-    logger.info("Telegram alert sent for incident %s", incident.pk)
-    return True
+    sent = send_telegram_text("\n".join(lines))
+    if sent:
+        logger.info("Telegram alert sent for incident %s", incident.pk)
+    return sent

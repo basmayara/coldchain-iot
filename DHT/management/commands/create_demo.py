@@ -10,6 +10,8 @@ from django.utils import timezone
 
 from DHT.analytics import evaluate_measurement
 from DHT.models import (
+    Agency,
+    City,
     ConnectivityStatus,
     Device,
     DeviceAssignment,
@@ -28,6 +30,7 @@ DEMO_USERS = [
     ("worker1", Role.WORKER),
 ]
 
+# The first one is the test room; the others are added with --all.
 DEMO_DEVICES = [
     # uid, name, location, temp range, humidity range
     ("esp8266-coldroom-01", "Cold room A", "Warehouse - zone 1", (2.0, 8.0), (30.0, 70.0)),
@@ -37,11 +40,12 @@ DEMO_DEVICES = [
 
 
 class Command(BaseCommand):
-    help = "Create generic demo users, devices, resources and 24h of synthetic measurements."
+    help = "Create demo users, one ready-to-use cold room and 24h of synthetic measurements."
 
     def add_arguments(self, parser):
         parser.add_argument("--password", default=None, help="Password for all demo users (else DEMO_PASSWORD or random).")
         parser.add_argument("--no-measurements", action="store_true")
+        parser.add_argument("--all", action="store_true", help="Also create the demo freezer and truck.")
         parser.add_argument("--hours", type=int, default=24)
 
     @transaction.atomic
@@ -60,7 +64,10 @@ class Command(BaseCommand):
 
         rng = random.Random(42)
         now = timezone.now()
-        for uid, name, location, (t_min, t_max), (h_min, h_max) in DEMO_DEVICES:
+        city, _ = City.objects.get_or_create(code="C01", defaults={"name": "Demo city"})
+        agency, _ = Agency.objects.get_or_create(code="A01", defaults={"name": "Main agency", "city": city})
+        demo_devices = DEMO_DEVICES if options["all"] else DEMO_DEVICES[:1]
+        for uid, name, location, (t_min, t_max), (h_min, h_max) in demo_devices:
             device, _ = Device.objects.update_or_create(
                 uid=uid,
                 defaults=dict(
@@ -80,6 +87,7 @@ class Command(BaseCommand):
                     kind=ResourceKind.TRUCK if "truck" in uid else (
                         ResourceKind.FREEZER if "freezer" in uid else ResourceKind.COLD_ROOM),
                     location=location, device=device, capacity="10 pallets",
+                    agency=agency, product="Dairy products", exposure_limit_minutes=60,
                 ),
             )
 
@@ -90,15 +98,20 @@ class Command(BaseCommand):
             for i in range(points):
                 ts = now - timedelta(minutes=5 * (points - i))
                 temp = mid_t + rng.uniform(-1.5, 1.5)
-                if uid.endswith("coldroom-01") and points - 40 < i < points - 30:
-                    temp = t_max + rng.uniform(0.5, 2.0)  # simulated door-open excursion
+                humidity = mid_h + rng.uniform(-8, 8)
+                step = i - (points - 40)
+                if uid.endswith("coldroom-01") and 0 <= step < 10:
+                    # simulated door left open: warm, humid air comes in, then it is closed
+                    share = min(1, (step + 1) / 4) if step < 7 else (10 - step) / 4
+                    temp = mid_t + share * (t_max + 1.8 - mid_t) + rng.uniform(-0.2, 0.2)
+                    humidity = mid_h + share * (h_max - 2 - mid_h) + rng.uniform(-1, 1)
                 m = Measurement.objects.create(
                     device=device, temperature=round(temp, 1),
-                    humidity=round(mid_h + rng.uniform(-8, 8), 1),
+                    humidity=round(humidity, 1),
                     sequence=i, boot_id="demo", dedup_key=f"s:demo:{i}",
                     recorded_at=ts, received_at=ts,
                 )
-                evaluate_measurement(m)
+                evaluate_measurement(m, notify=False)  # history: alert nobody
             device.last_seen_at = now
             device.connectivity_status = ConnectivityStatus.ONLINE
             device.save()

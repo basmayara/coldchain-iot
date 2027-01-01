@@ -284,7 +284,7 @@ paths:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     post:
       tags: [incidents]
-      summary: Acknowledge an open incident
+      summary: Mark an open alert as seen
       requestBody:
         content:
           application/json:
@@ -304,6 +304,178 @@ paths:
       responses:
         "200": { description: Incident }
         "403": { $ref: "#/components/responses/Forbidden" }
+  /incidents/{id}/:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [incidents]
+      summary: One incident with its diagnosis
+      responses:
+        "200": { description: OK }
+  /incidents/{id}/start/:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      tags: [incidents]
+      summary: Corrective work started
+      responses:
+        "200": { description: OK }
+  /incidents/{id}/assignees/:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [incidents]
+      summary: People who can be assigned (supervisor and admin)
+      responses:
+        "200": { description: OK }
+  /incidents/{id}/assign/:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      tags: [incidents]
+      summary: Assign to one person (supervisor and admin)
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, required: [user], properties: { user: { type: integer } } }
+      responses:
+        "200": { description: OK }
+  /incidents/{id}/messages/:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [incidents]
+      summary: Discussion
+      responses:
+        "200": { description: OK }
+    post:
+      tags: [incidents]
+      summary: Write a message. The status does not change
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, required: [body], properties: { body: { type: string } } }
+      responses:
+        "201": { description: OK }
+  /incidents/{id}/timeline/:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [incidents]
+      summary: What happened in order
+      responses:
+        "200": { description: OK }
+  /incidents/{id}/readings/:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [incidents]
+      summary: Readings around the incident
+      responses:
+        "200": { description: OK }
+  /incidents/{id}/diagnosis/:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      tags: [incidents]
+      summary: Give the real cause to the Incident Doctor
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, required: [cause], properties: { cause: { type: string } } }
+      responses:
+        "200": { description: OK }
+  /incidents/export/:
+    get:
+      tags: [incidents]
+      summary: CSV export
+      responses:
+        "200": { description: OK }
+  /measurements/export/:
+    get:
+      tags: [data]
+      summary: CSV export
+      responses:
+        "200": { description: OK }
+  /notifications/:
+    get:
+      tags: [alerts]
+      summary: Your alerts
+      responses:
+        "200": { description: OK }
+  /notifications/unread/:
+    get:
+      tags: [alerts]
+      summary: Number of unread alerts
+      responses:
+        "200": { description: OK }
+  /notifications/{id}/read/:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      tags: [alerts]
+      summary: Mark one alert as read
+      responses:
+        "200": { description: OK }
+  /notifications/read-all/:
+    post:
+      tags: [alerts]
+      summary: Mark all as read
+      responses:
+        "200": { description: OK }
+  /settings/alerts/:
+    get:
+      tags: [settings]
+      summary: Alert delays
+      responses:
+        "200": { description: OK }
+    put:
+      tags: [settings]
+      summary: Change alert delays (admin)
+      responses:
+        "200": { description: OK }
+  /settings/telegram/:
+    get:
+      tags: [settings]
+      summary: Telegram status (admin)
+      responses:
+        "200": { description: OK }
+    post:
+      tags: [settings]
+      summary: Send a test message (admin)
+      responses:
+        "200": { description: OK }
+  /audit-logs/:
+    get:
+      tags: [settings]
+      summary: Activity log (admin)
+      responses:
+        "200": { description: OK }
+  /auth/change-password/:
+    post:
+      tags: [settings]
+      summary: Change your own password
+      responses:
+        "200": { description: OK }
+  /cities/:
+    get:
+      tags: [sites]
+      summary: List cities
+      responses:
+        "200": { description: OK }
+    post:
+      tags: [sites]
+      summary: Create (admin)
+      responses:
+        "201": { description: OK }
+  /agencies/:
+    get:
+      tags: [sites]
+      summary: List agencies
+      responses:
+        "200": { description: OK }
+    post:
+      tags: [sites]
+      summary: Create (admin)
+      responses:
+        "201": { description: OK }
+  /statistics/report/:
+    get:
+      tags: [statistics]
+      summary: Incidents by day and cause with response times
+      responses:
+        "200": { description: OK }
   /statistics/overview/:
     get:
       tags: [statistics]
@@ -406,7 +578,7 @@ components:
   schemas:
     Role: { type: string, enum: [admin, supervisor, worker] }
     Connectivity: { type: string, enum: [unknown, online, offline] }
-    IncidentKind: { type: string, enum: [temp_high, temp_low, humidity_high, humidity_low, offline] }
+    IncidentKind: { type: string, enum: [temp_high, temp_low, humidity_high, humidity_low, temp_anomaly, humidity_anomaly, offline] }
     Page:
       type: object
       properties:

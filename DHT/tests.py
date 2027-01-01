@@ -20,6 +20,7 @@ from .models import (
     IncidentKind,
     IncidentStatus,
     Measurement,
+    Notification,
     Resource,
     Role,
     UserProfile,
@@ -434,8 +435,12 @@ class DemoCommandTests(TestCase):
         call_command("create_demo", "--password", "Demo-pass-123", "--hours", "2", stdout=out)
         self.assertEqual(User.objects.filter(username__in=["admin", "supervisor1", "worker1"]).count(), 3)
         self.assertFalse(User.objects.exclude(email="").exists())
+        self.assertEqual(Device.objects.count(), 1)  # one room, ready to test
+        self.assertEqual(Measurement.objects.count(), 24)
+        call_command("create_demo", "--password", "Demo-pass-123", "--hours", "2", "--all", stdout=out)
         self.assertEqual(Device.objects.count(), 3)
         self.assertEqual(Measurement.objects.count(), 3 * 24)
+        self.assertFalse(Notification.objects.exists())  # old demo data alerts nobody
         self.assertEqual(User.objects.get(username="worker1").profile.role, Role.WORKER)
         self.assertTrue(overview(Device.objects.all())["measurements"]["count"] > 0)
 

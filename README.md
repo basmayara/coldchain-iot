@@ -13,6 +13,11 @@ auto-resolves after three normal readings. Simulated demo readings are excluded;
 threshold and offline alerts remain independent. This local statistical detector
 does not send sensor data to an external AI service.
 
+**Incident Doctor** is the AI part. For every incident it looks at the last readings and gives
+the probable cause (door left open, cooling problem, sensor problem...), how sure it is, and what
+to do. It is a random forest (scikit-learn) that runs inside the backend. It starts from simulated
+incidents, then also learns from the answers people give with "Yes, correct" or "No, another cause".
+
 ```
  ESP8266 + DHT11 ──MQTT──▶ Mosquitto :1883 ──▶ run_mqtt_client ──▶ SQLite ◀── monitor_incidents
         ▲                       │                                    │
@@ -31,6 +36,8 @@ does not send sensor data to an external AI service.
 | `frontend/` | React + TypeScript + Vite web app |
 | `Mobile/` | React Native / Expo app (TypeScript) |
 | `docs/` | `API.md`, `openapi.yaml`, `IMPLEMENTATION.md`, `VERIFICATION.md` |
+| `mosquitto/mosquitto.conf` | Ready broker settings for a private network |
+| `scripts/start_all.py` | Starts the broker, MQTT client, monitor, API and website together |
 | `scripts/e2e_smoke.py` | End-to-end check against a running stack |
 
 ## Quick start (local)
@@ -49,19 +56,28 @@ python manage.py create_demo         # prints the demo password (or set DEMO_PAS
 python manage.py runserver 0.0.0.0:8000
 ```
 
-Demo accounts (no emails attached): `admin`, `supervisor1`, `worker1`.
+Demo accounts (no emails attached): `admin`, `supervisor1`, `worker1`. The demo creates **one
+cold room** to test; add `--all` for a freezer and a truck too.
+
+After the first setup (also run `npm install` in `frontend`), start everything with one command:
+
+```bash
+python scripts/start_all.py          # Ctrl+C stops everything
+```
+
+Or start each part yourself, as below.
 
 ### 2. MQTT broker and background workers
 
 ```bash
-mosquitto -p 1883 -v                        # or run it as a system service
+mosquitto -c mosquitto/mosquitto.conf -v   # or run it as a system service
 python manage.py run_mqtt_client            # ingests coldchain/sensors/# into SQLite
 python manage.py monitor_incidents          # offline detection loop (use --once for cron)
 ```
 
-To listen from the ESP8266 on your LAN, Mosquitto 2.x needs a listener on all interfaces, e.g. a
-`mosquitto.conf` with `listener 1883 0.0.0.0` and `allow_anonymous true` (or a password file,
-then set `MQTT_USERNAME`/`MQTT_PASSWORD`).
+`mosquitto/mosquitto.conf` listens on all interfaces without a password, so the ESP8266 can reach it.
+Use it on a private network only; otherwise use a password file and set
+`MQTT_USERNAME`/`MQTT_PASSWORD`.
 
 Simulate a device without hardware:
 
@@ -117,15 +133,20 @@ All configuration comes from environment variables (see `.env.example`). Key one
 | `MQTT_BROKER_HOST`, `MQTT_BROKER_PORT`, `MQTT_TOPIC`, `MQTT_USERNAME`, `MQTT_PASSWORD` | Broker connection |
 | `MQTT_CONTROL_TOPIC_TEMPLATE` | LED command topic, default `coldchain/control/{uid}/led` |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Optional Telegram bot incident-message destination |
-| `TELEGRAM_ALERT_REPEAT_SECONDS` | Repeat interval for active-incident Telegram alerts (default 300 seconds) |
+| `TELEGRAM_ALERT_REPEAT_SECONDS` | Repeat interval for Telegram alerts nobody has seen (default 300 seconds) |
 | `DEVICE_OFFLINE_TIMEOUT_SECONDS` | Silence before a device is marked offline (default 300) |
 | `INCIDENT_HYSTERESIS_TEMPERATURE`, `INCIDENT_HYSTERESIS_HUMIDITY` | Recovery margins |
 
-Telegram alerts are sent when a new incident opens and repeated at the configured
-interval while it remains active; keep `monitor_incidents` running for reminders.
-Create a bot with Telegram's
-BotFather, start a chat with that bot, then put its token and your chat ID in the
-local `.env` file. Never commit or share the bot token. Telegram bots cannot
+### Telegram alerts
+
+1. In Telegram, open **@BotFather**, send `/newbot`, and put the token in `.env` as `TELEGRAM_BOT_TOKEN`.
+2. Send any message to your new bot.
+3. Run `python manage.py telegram_setup` and copy the `TELEGRAM_CHAT_ID` it shows into `.env`.
+4. Run `python manage.py telegram_setup` again: a test message arrives. Restart the application.
+
+A message is sent when an incident opens, repeated until someone marks it as seen, and sent again
+when it escalates or goes back to normal. Keep `monitor_incidents` running for reminders. The
+admin can also send a test from the Settings page. Never commit or share the bot token. Telegram bots cannot
 initiate voice calls; this integration sends text messages only.
 
 ## Roles
@@ -133,9 +154,10 @@ initiate voice calls; this integration sends text messages only.
 | Action | Worker | Supervisor | Admin |
 |---|---|---|---|
 | View assigned devices, readings, incidents, stats | ✓ | ✓ | all devices |
-| Acknowledge incidents | ✓ | ✓ | ✓ |
+| Mark alerts as seen, write in the discussion, answer the Incident Doctor | ✓ | ✓ | ✓ |
 | Resolve incidents, control LED, tune thresholds | | ✓ | ✓ |
 | Create/edit resources | | ✓ | ✓ |
+| Alert delays, Telegram test, activity log | | | ✓ |
 | Create/delete devices, manage users and assignments | | | ✓ |
 
 ## Verification

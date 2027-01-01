@@ -3,6 +3,9 @@ import { useTheme } from "../theme";
 
 const ICON: Record<string, string> = { online: "●", offline: "▲", unknown: "○", open: "▲", acknowledged: "◆", resolved: "✓" };
 
+/** An alert is either seen or not seen; messages are separate. */
+const LABEL: Record<string, string> = { open: "Not seen", acknowledged: "Seen" };
+
 /** Status uses icon + text, never color alone. */
 export default function StatusBadge({ status }: { status: string }) {
   const t = useTheme();
@@ -14,7 +17,7 @@ export default function StatusBadge({ status }: { status: string }) {
   return (
     <View style={[styles.badge, { borderColor: tone }]}>
       <Text style={{ color: tone }}>{ICON[status] ?? "○"}</Text>
-      <Text style={[styles.label, { color: t.text }]}>{status}</Text>
+      <Text style={[styles.label, { color: t.text }]}>{LABEL[status] ?? status}</Text>
     </View>
   );
 }

@@ -141,7 +141,7 @@ REST_FRAMEWORK = {
     ),
     "DEFAULT_PAGINATION_CLASS": "DHT.pagination.StandardPagination",
     "PAGE_SIZE": 50,
-    "DEFAULT_THROTTLE_RATES": {"login": "20/min"},
+    "DEFAULT_THROTTLE_RATES": {"login": "20/min", "password": "10/min"},
 }
 
 SIMPLE_JWT = {
@@ -165,6 +165,7 @@ MQTT_CONTROL_TOPIC_TEMPLATE = os.environ.get(
 )
 TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
 TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+TELEGRAM_API_BASE = os.environ.get("TELEGRAM_API_BASE", "https://api.telegram.org").rstrip("/")
 TELEGRAM_ALERT_REPEAT_SECONDS = env_int("TELEGRAM_ALERT_REPEAT_SECONDS", 300)
 
 # --- Monitoring ---------------------------------------------------------------

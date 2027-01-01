@@ -1,6 +1,6 @@
 # Verification
 
-Last run: 2026-12-10, Python 3.13, Django 5.2, Node 22, Mosquitto 2.x on Linux.
+Last run: 2027-01-01, Python 3.13, Django 5.2, Node 22, Mosquitto 2.x on Linux.
 
 ## Backend
 
@@ -10,10 +10,10 @@ Last run: 2026-12-10, Python 3.13, Django 5.2, Node 22, Mosquitto 2.x on Linux.
 | `python manage.py check` (no env at all, `DEBUG` off) | Refuses to start: `DJANGO_SECRET_KEY must be set when DEBUG is False.` (fail-closed by design) |
 | `python manage.py check --deploy` (`DEBUG=False`, secret set) | Only the two opt-in warnings: HSTS (`SECURE_HSTS_SECONDS`) and `SECURE_SSL_REDIRECT`, both configurable by env |
 | `python manage.py makemigrations --check --dry-run` | `No changes detected` |
-| `python manage.py test` | `Ran 30 tests … OK` |
+| `python manage.py test` | `Ran 63 tests … OK` |
 | `python -m pip check` | `No broken requirements found.` |
 
-The 30 tests cover payload validation, retained-message rejection, unknown/inactive device and
+The tests cover payload validation, retained-message rejection, unknown/inactive device and
 topic-mismatch rejection, duplicate suppression (including reboot with a new boot id), clock-skew
 handling, incident opening/peak tracking, hysteresis recovery, low/humidity incidents, offline
 detection and recovery, the monitor command, JWT login/refresh/me, 401 on every protected
@@ -24,7 +24,7 @@ down → 503), statistics endpoints and the idempotent demo command.
 
 | Command | Result |
 |---|---|
-| `npm test` | 3 files, 16 tests passed (API client + token refresh, `asArray` defensive handling, login, dashboard with paginated and malformed API responses, devices page) |
+| `npm test` | 4 files, 19 tests passed (incident page, API client + token refresh, `asArray` defensive handling, login, dashboard with paginated and malformed API responses, devices page) |
 | `npm run build` | `tsc -b` clean, Vite build OK (pages are code-split) |
 
 ## Mobile app
@@ -83,6 +83,12 @@ Web dashboard: headless Chrome against `npm run dev` logged in as `admin`, rende
 both hourly charts with three device series, the device table, and the Devices, Incidents,
 Resources and Users pages with data; the LED "Toggle" button published to
 `coldchain/control/esp8266-coldroom-01/led`; no console errors.
+
+Alerts, checked live with one room, Mosquitto and a local stand-in for the Telegram server: alert
+sent, in-app alert, reminder while not seen, message does not mark as seen, no reminder after
+seen, back to normal, offline, online again. A real Telegram bot was not used.
+
+Incident Doctor: 98% correct on 900 new *simulated* incidents. Not measured in a real cold room.
 
 ### Note on retained messages
 

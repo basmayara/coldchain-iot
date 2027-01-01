@@ -11,7 +11,7 @@ logger = logging.getLogger("DHT")
 
 
 class Command(BaseCommand):
-    help = "Periodically detect offline devices and open/resolve incidents."
+    help = "Detect offline devices, escalate unseen incidents and send reminders."
 
     def add_arguments(self, parser):
         parser.add_argument("--once", action="store_true", help="Run a single pass and exit (cron friendly).")
@@ -32,6 +32,9 @@ class Command(BaseCommand):
                         f"Telegram reminders sent for incidents: {', '.join(map(str, result['telegram_reminders']))}"
                     )
                 )
+            for key, label in (("escalated", "Escalated"), ("at_risk", "Products at risk")):
+                if result[key]:
+                    self.stdout.write(self.style.WARNING(f"{label}: {', '.join(result[key])}"))
             if options["once"]:
                 return
             time.sleep(interval)

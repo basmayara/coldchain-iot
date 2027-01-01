@@ -168,7 +168,14 @@ class Incident(models.Model):
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )
     auto_resolved = models.BooleanField(default=False)
-    comment = models.TextField(blank=True)
+    comment = models.TextField(blank=True, help_text="Resolution note. The discussion is in IncidentMessage.")
+    assigned_to = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="assigned_incidents",
+    )
+    work_started_at = models.DateTimeField(null=True, blank=True)
+    escalation_level = models.PositiveSmallIntegerField(default=0)
+    products_at_risk = models.BooleanField(default=False)
 
     class Meta:
         ordering = ["-opened_at", "-id"]
@@ -184,6 +191,20 @@ class Incident(models.Model):
     def is_active(self):
         return self.status != IncidentStatus.RESOLVED
 
+    @property
+    def reference(self):
+        return f"INC-{self.pk:05d}"
+
+    @property
+    def severity(self):
+        """Critical when far outside the limit or when products are at risk."""
+        if self.products_at_risk:
+            return "critical"
+        if self.kind == IncidentKind.OFFLINE or self.threshold is None or self.peak_value is None:
+            return "warning"
+        margin = 2 if self.kind.startswith("temp") else 10
+        return "critical" if abs(self.peak_value - self.threshold) >= margin else "warning"
+
     def __str__(self):
         return f"{self.device.uid} {self.kind} ({self.status})"
 
@@ -197,6 +218,32 @@ class ResourceKind(models.TextChoices):
     OTHER = "other", "Other"
 
 
+class City(models.Model):
+    code = models.CharField(max_length=20, unique=True)
+    name = models.CharField(max_length=120)
+
+    class Meta:
+        ordering = ["name"]
+        verbose_name_plural = "cities"
+
+    def __str__(self):
+        return self.name
+
+
+class Agency(models.Model):
+    code = models.CharField(max_length=20, unique=True)
+    name = models.CharField(max_length=120)
+    city = models.ForeignKey(City, on_delete=models.PROTECT, related_name="agencies")
+    address = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        ordering = ["name"]
+        verbose_name_plural = "agencies"
+
+    def __str__(self):
+        return f"{self.name} ({self.city})"
+
+
 class Resource(models.Model):
     """A physical asset being monitored (cold room, truck, freezer...)."""
 
@@ -208,6 +255,13 @@ class Resource(models.Model):
     device = models.ForeignKey(
         Device, null=True, blank=True, on_delete=models.SET_NULL, related_name="resources"
     )
+    agency = models.ForeignKey(
+        Agency, null=True, blank=True, on_delete=models.SET_NULL, related_name="resources"
+    )
+    product = models.CharField(max_length=120, blank=True, help_text="What is stored here.")
+    exposure_limit_minutes = models.PositiveIntegerField(
+        null=True, blank=True, help_text="Longest time the product may stay out of range."
+    )
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -217,3 +271,105 @@ class Resource(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class IncidentMessage(models.Model):
+    """One message in the discussion about an incident. Writing one is not "seen"."""
+
+    incident = models.ForeignKey(Incident, on_delete=models.CASCADE, related_name="messages")
+    author = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    body = models.TextField(max_length=2000)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+
+
+class IncidentEvent(models.Model):
+    """Timeline entry: what happened to an incident, when and by whom."""
+
+    incident = models.ForeignKey(Incident, on_delete=models.CASCADE, related_name="events")
+    kind = models.CharField(max_length=20)
+    text = models.CharField(max_length=500)
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    at = models.DateTimeField()
+
+    class Meta:
+        ordering = ["at", "id"]
+
+
+class Cause(models.TextChoices):
+    DOOR_OPEN = "door_open", "Door left open"
+    WARM_LOAD = "warm_load", "Warm goods or heat source"
+    COOLING_FAILURE = "cooling_failure", "Cooling unit problem"
+    OVERCOOLING = "overcooling", "Thermostat set too cold"
+    MOISTURE = "moisture", "Water or damaged door seal"
+    SENSOR_FAULT = "sensor_fault", "Sensor problem"
+    CONNECTION_LOST = "connection_lost", "Power or network problem"
+    OTHER = "other", "Another cause"
+    UNKNOWN = "unknown", "Not enough data yet"
+
+
+class Diagnosis(models.Model):
+    """Incident Doctor's suggestion, and the answer a person gave to it."""
+
+    incident = models.OneToOneField(Incident, on_delete=models.CASCADE, related_name="diagnosis")
+    cause = models.CharField(max_length=20, choices=Cause.choices)
+    confidence = models.FloatField(null=True, blank=True)
+    explanation = models.CharField(max_length=300)
+    action = models.CharField(max_length=300)
+    alternatives = models.JSONField(default=list, blank=True)
+    features = models.JSONField(default=list, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    feedback_cause = models.CharField(max_length=20, choices=Cause.choices, blank=True)
+    feedback_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    feedback_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name_plural = "diagnoses"
+
+
+class Notification(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="notifications")
+    incident = models.ForeignKey(
+        Incident, null=True, blank=True, on_delete=models.CASCADE, related_name="notifications"
+    )
+    level = models.CharField(max_length=10, default="info")
+    title = models.CharField(max_length=200)
+    body = models.CharField(max_length=500, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    read_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        indexes = [models.Index(fields=["user", "read_at"])]
+
+
+class EscalationSettings(models.Model):
+    """Single row: minutes an incident may stay unseen before the next person is alerted."""
+
+    reminder_minutes = models.PositiveIntegerField(default=20)
+    supervisor_minutes = models.PositiveIntegerField(default=60)
+    admin_minutes = models.PositiveIntegerField(default=120)
+
+    @classmethod
+    def load(cls):
+        return cls.objects.get_or_create(pk=1)[0]
+
+
+class AuditLog(models.Model):
+    """Who changed what in the configuration."""
+
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    action = models.CharField(max_length=60)
+    target = models.CharField(max_length=200)
+    at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-at", "-id"]

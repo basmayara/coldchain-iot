@@ -28,7 +28,8 @@
    when `value ≥ min + h` (`h` = `INCIDENT_HYSTERESIS_TEMPERATURE` / `_HUMIDITY`). This avoids
    flapping when a reading oscillates around a threshold.
 5. **`monitor_incidents`** runs `detect_offline_devices` every `MONITOR_INTERVAL_SECONDS`: active
-   devices whose `last_seen_at` is older than `DEVICE_OFFLINE_TIMEOUT_SECONDS` are marked offline,
+   it also repeats Telegram alerts nobody has seen, escalates them (worker, supervisor, admin) and flags
+   products kept out of range too long. Active devices whose `last_seen_at` is older than `DEVICE_OFFLINE_TIMEOUT_SECONDS` are marked offline,
    logged, and get an `offline` incident. Use `--once` from cron / a scheduled task.
 6. **REST API** (DRF + SimpleJWT) serves the web and mobile clients. LED commands are published by
    `services.publish_led_command` as a retained QoS-1 message so a device that reconnects gets the
@@ -44,7 +45,17 @@
 | `Measurement` | `device`, `temperature`, `humidity`, `sequence`, `boot_id`, `dedup_key`, `recorded_at`, `received_at` |
 | `ConnectivityLog` | `device`, `status`, `changed_at`, `note` |
 | `Incident` | `device`, `kind`, `status`, `threshold`, `first/peak/last_value`, `opened_at`, `acknowledged_at/by`, `resolved_at/by`, `auto_resolved`, `comment` |
+| `Diagnosis` | `incident` (1:1), probable cause, confidence, advice, the team's answer |
+| `IncidentMessage` / `IncidentEvent` | discussion / timeline |
+| `Notification`, `EscalationSettings`, `AuditLog`, `City`, `Agency` | alerts, delays, activity log, sites |
 | `Resource` | physical asset (cold room, truck…) optionally linked to a device |
+
+## Incident Doctor (`DHT/doctor.py`)
+
+The last readings of an incident become a few numbers (speed, jump size, link between temperature
+and humidity). A random forest, trained in memory on simulated incidents, returns the most likely
+cause. Each human answer is added to the training set with a higher weight. Accuracy is measured on
+simulated incidents only, so it says nothing yet about a real cold room. No data leaves the server.
 
 ## Security
 
@@ -69,7 +80,7 @@
   (roles, activation, device assignments), shared components.
 - Charts: one measure per chart (temperature and humidity are never on a dual axis), device colors
   follow a fixed categorical order, status badges always pair color with an icon and text, and a
-  table view of the same data sits under the charts. Light and dark themes are both defined.
+  table view of the same data sits under the charts. The theme is white only.
 - Dashboard refreshes every `VITE_REFRESH_SECONDS` while the tab is visible.
 
 ## Mobile app (`Mobile/`)
@@ -83,6 +94,7 @@
 - `src/services/usePolling.ts`: foreground polling, paused in background, refresh on resume.
 - `src/services/backgroundTask.ts`: `expo-background-task` job (OS-scheduled, ≥15 min) that
   refreshes the cache and checks incidents.
+- `src/alarm/`: alarm sound and vibration while an alert is not seen, with a stop button (app open).
 - `src/services/notifications.ts`: local notification for every new open incident (deduplicated).
 
 ## Deployment on PythonAnywhere (or any WSGI host)

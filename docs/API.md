@@ -51,12 +51,34 @@ role `worker|supervisor`. A user only sees devices they are assigned to.
 | Method | Path | Role | Notes |
 |---|---|---|---|
 | GET | `incidents/` | any | Filters `device`, `kind`, `status`, `active=true|false`, `since`, `until` |
-| POST | `incidents/{id}/acknowledge/` | any (visible device) | `{comment?}`; only `open` incidents |
+| GET | `incidents/{id}/` | any | Includes `diagnosis`, `severity`, `reference`, `products_at_risk` |
+| POST | `incidents/{id}/acknowledge/` | any (visible device) | Marks the alert as **seen**; only `open` incidents |
+| POST | `incidents/{id}/start/` | any (visible device) | Corrective work started |
+| GET | `incidents/{id}/assignees/` | supervisor, admin | People who can be assigned |
+| POST | `incidents/{id}/assign/` | supervisor, admin | Give the incident to one person |
+| GET/POST | `incidents/{id}/messages/` | any (visible device) | Discussion, `{body}`. Never changes the status |
+| GET | `incidents/{id}/timeline/` | any | What happened, in order |
+| GET | `incidents/{id}/readings/` | any | Readings around the incident |
+| POST | `incidents/{id}/diagnosis/` | any (visible device) | `{cause}`: the real cause; the Incident Doctor learns from it |
+| GET | `incidents/export/` | any | CSV, same filters as the list |
 | POST | `incidents/{id}/resolve/` | supervisor, admin | `{comment?}`; manual resolution |
 
-Kinds: `temp_high`, `temp_low`, `humidity_high`, `humidity_low`, `offline`.
+Kinds: `temp_high`, `temp_low`, `humidity_high`, `humidity_low`, `temp_anomaly`, `humidity_anomaly`, `offline`.
 Statuses: `open → acknowledged → resolved`. Threshold incidents auto-resolve (with hysteresis),
 offline incidents auto-resolve when the device talks again (`auto_resolved: true`).
+
+## Alerts and settings
+
+| Method | Path | Role | Notes |
+|---|---|---|---|
+| GET | `notifications/`, `notifications/unread/` | any | Your own alerts |
+| POST | `notifications/{id}/read/`, `notifications/read-all/` | any | Read, separate from "seen" on the incident |
+| GET/PUT | `settings/alerts/` | read: any, write: admin | Minutes before reminder, supervisor and admin alerts |
+| GET/POST | `settings/telegram/` | admin | Status / send a test message. Never returns the token |
+| GET | `audit-logs/` | admin | Activity log |
+| POST | `auth/change-password/` | any | Change your own password |
+| CRUD | `cities/`, `agencies/` | read: any, write: admin | Sites |
+| GET | `measurements/export/` | any | CSV, same filters as the list |
 
 ## Statistics
 
@@ -65,6 +87,7 @@ All accept `?hours=1..2160` (default 24) and `?device=<id>`.
 | GET | `statistics/overview/` | Device counts by connectivity, readings count, compliance rate (% readings inside thresholds), temperature/humidity avg/min/max, incident counts, MTTR (minutes) |
 |---|---|---|
 | GET | `statistics/devices/` | One row per device: latest reading, averages, compliance, active incidents |
+| GET | `statistics/report/` | Incidents by day and cause, response by person, sensor health, model information |
 | GET | `statistics/timeseries/` | Hourly buckets per device: `temperature_avg/min/max`, `humidity_avg`, `count` |
 
 ## Users & resources
